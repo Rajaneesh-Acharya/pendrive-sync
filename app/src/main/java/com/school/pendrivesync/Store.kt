@@ -44,6 +44,9 @@ object AppLog {
  *   masterIds    : pendrive IDs that receive an export of everything collected.
  *                  Empty list -> the very first pendrive inserted becomes the master.
  *   logoSize     : "normal" | "large" | "xlarge" - how big the logo is on the permanent screen.
+ *   deletePdfs   : "off" | "afterExport" | "daily" - clean-up of PDFs in the device's internal storage.
+ *   deleteHour   : for "daily", the hour (0-23) after which the clean-up runs.
+ *   deleteCollectedToo : also delete the app's own collected PDFs (default false).
  */
 class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "sync.db", null, 1) {
     private val appCtx = ctx.applicationContext
@@ -57,6 +60,21 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "sync.db", 
     val saveOnDevice: Boolean get() = cfg.optString("saveLocation", "app").equals("device", ignoreCase = true)
     /** Size of the logo on the permanent screen: "normal" (same as the Android start-up screen), "large" or "xlarge". */
     val logoSize: String get() = cfg.optString("logoSize", "normal").lowercase()
+
+    /** When PDFs are deleted from the device's INTERNAL storage: "off" | "afterExport" | "daily". Never touches pendrives. */
+    val deletePdfs: String get() = cfg.optString("deletePdfs", "off")
+    /** For "daily": the hour of the day (0-23) after which the clean-up runs. */
+    val deleteHour: Int get() = cfg.optInt("deleteHour", 3).coerceIn(0, 23)
+    /** Also delete the app's own collected PDFs. Default false: they are what the app exists to keep. */
+    val deleteCollectedToo: Boolean get() = cfg.optBoolean("deleteCollectedToo", false)
+    var lastDeleteDay: String
+        get() = prefs.getString("lastDeleteDay", "") ?: ""
+        set(v) { prefs.edit().putString("lastDeleteDay", v).apply() }
+
+    /** After collected PDFs are deleted, forget they were copied - so inserting the pendrive again copies them back. */
+    fun forgetPdfs() {
+        writableDatabase.execSQL("DELETE FROM copied WHERE lower(rel) LIKE '%.pdf'")
+    }
 
     private val presetMasters: Set<String> by lazy {
         val out = HashSet<String>()

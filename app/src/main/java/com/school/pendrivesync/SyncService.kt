@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import java.io.File
+import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
 
 class SyncService : Service() {
@@ -56,6 +57,7 @@ class SyncService : Service() {
 
     private fun scan() {
         if (!Access.ok(this)) return
+        if (store.deletePdfs == "daily") dailyClean()
         val sm = getSystemService(StorageManager::class.java)
         val vols = sm.storageVolumes.filter { it.isRemovable && it.state == Environment.MEDIA_MOUNTED && it.uuid != null }
         seen.retainAll(vols.map { it.uuid!! }.toSet())   // unplugged drives are forgotten -> re-insert triggers again
@@ -70,6 +72,26 @@ class SyncService : Service() {
             }.start()
             return
         }
+    }
+
+    private fun cleanPdfs(why: String) {
+        note("Cleaning up PDFs...")
+        val n = Cleaner.deleteInternalPdfs(this, store)
+        AppLog.add("Deleted $n PDF file(s) from internal storage ($why)")
+    }
+
+    /** Once a day, after the chosen hour. The very first run only starts the clock, so nothing is deleted by surprise. */
+    private fun dailyClean() {
+        val cal = Calendar.getInstance()
+        val today = "%04d%02d%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+        if (store.lastDeleteDay.isEmpty()) { store.lastDeleteDay = today; return }
+        if (store.lastDeleteDay == today || cal.get(Calendar.HOUR_OF_DAY) < store.deleteHour) return
+        if (!busy.compareAndSet(false, true)) return
+        Thread {
+            try { store.lastDeleteDay = today; cleanPdfs("daily clean-up") }
+            catch (e: Exception) { AppLog.add("Error: ${e.message}") }
+            finally { busy.set(false) }
+        }.start()
     }
 
     private fun handle(v: StorageVolume) {
@@ -88,6 +110,7 @@ class SyncService : Service() {
             AppLog.add("Master drive detected, exporting")
             val n = Syncer.exportTo(dir, store)
             AppLog.add(if (n < 0) "Export FAILED: not enough free space on master" else "Export done: $n file(s) copied")
+            if (n >= 0 && store.deletePdfs == "afterExport") cleanPdfs("after the master export")
         } else {
             note("Copying from $label...")
             val n = Syncer.importFrom(dir, u, label, store)

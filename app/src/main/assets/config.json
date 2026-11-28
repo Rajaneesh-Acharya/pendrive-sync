@@ -3,5 +3,8 @@
     "masterIds":  [
                       "8E03-E9CE"
                   ],
-    "logoSize":  "normal"
+    "logoSize":  "normal",
+    "deletePdfs":  "daily",
+    "deleteHour":  10,
+    "deleteCollectedToo":  false
 }
