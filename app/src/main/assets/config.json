@@ -4,7 +4,7 @@
                       "8E03-E9CE"
                   ],
     "logoSize":  "normal",
-    "deletePdfs":  "daily",
+    "deletePdfs":  "once",
     "deleteHour":  10,
     "deleteCollectedToo":  false
 }

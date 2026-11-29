@@ -57,7 +57,7 @@ class SyncService : Service() {
 
     private fun scan() {
         if (!Access.ok(this)) return
-        if (store.deletePdfs == "daily") dailyClean()
+        when (store.deletePdfs) { "daily" -> dailyClean(); "once" -> onceClean() }
         val sm = getSystemService(StorageManager::class.java)
         val vols = sm.storageVolumes.filter { it.isRemovable && it.state == Environment.MEDIA_MOUNTED && it.uuid != null }
         seen.retainAll(vols.map { it.uuid!! }.toSet())   // unplugged drives are forgotten -> re-insert triggers again
@@ -78,6 +78,24 @@ class SyncService : Service() {
         note("Cleaning up PDFs...")
         val n = Cleaner.deleteInternalPdfs(this, store)
         AppLog.add("Deleted $n PDF file(s) from internal storage ($why)")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun versionCodeNow(): Long = try {
+        val pi = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
+    } catch (_: Exception) { -1L }
+
+    /** One time only: the first time the app runs after being installed / updated to a new build. */
+    private fun onceClean() {
+        val v = versionCodeNow()
+        if (v < 0 || store.cleanedVersion == v) return
+        if (!busy.compareAndSet(false, true)) return
+        Thread {
+            try { store.cleanedVersion = v; cleanPdfs("one-time clean-up after the update") }
+            catch (e: Exception) { AppLog.add("Error: ${e.message}") }
+            finally { busy.set(false) }
+        }.start()
     }
 
     /** Once a day, after the chosen hour. The very first run only starts the clock, so nothing is deleted by surprise. */

@@ -44,7 +44,7 @@ object AppLog {
  *   masterIds    : pendrive IDs that receive an export of everything collected.
  *                  Empty list -> the very first pendrive inserted becomes the master.
  *   logoSize     : "normal" | "large" | "xlarge" - how big the logo is on the permanent screen.
- *   deletePdfs   : "off" | "afterExport" | "daily" - clean-up of PDFs in the device's internal storage.
+ *   deletePdfs   : "off" | "afterExport" | "once" | "daily" - clean-up of PDFs in the device's internal storage.
  *   deleteHour   : for "daily", the hour (0-23) after which the clean-up runs.
  *   deleteCollectedToo : also delete the app's own collected PDFs (default false).
  */
@@ -61,8 +61,13 @@ class Store(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "sync.db", 
     /** Size of the logo on the permanent screen: "normal" (same as the Android start-up screen), "large" or "xlarge". */
     val logoSize: String get() = cfg.optString("logoSize", "normal").lowercase()
 
-    /** When PDFs are deleted from the device's INTERNAL storage: "off" | "afterExport" | "daily". Never touches pendrives. */
+    /** When PDFs are deleted from the device's INTERNAL storage: "off" | "afterExport" | "once" | "daily". Never touches pendrives. */
     val deletePdfs: String get() = cfg.optString("deletePdfs", "off")
+    /** "once": the app version for which the one-time clean-up already ran (a new install/update runs it again once). */
+    var cleanedVersion: Long
+        get() = prefs.getLong("cleanedVersion", -1L)
+        set(v) { prefs.edit().putLong("cleanedVersion", v).apply() }
+
     /** For "daily": the hour of the day (0-23) after which the clean-up runs. */
     val deleteHour: Int get() = cfg.optInt("deleteHour", 3).coerceIn(0, 23)
     /** Also delete the app's own collected PDFs. Default false: they are what the app exists to keep. */
